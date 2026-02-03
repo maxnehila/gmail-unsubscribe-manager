@@ -82,4 +82,33 @@ export const api = {
     method: 'POST',
     body: JSON.stringify(options),
   }),
+
+  // Senders
+  startSenderScan: (timeRange) => request('/senders/scan', {
+    method: 'POST',
+    body: JSON.stringify({ timeRange }),
+  }),
+  getSenderScanProgress: () => request('/senders/scan/progress'),
+  cancelSenderScan: () => request('/senders/scan/cancel', { method: 'POST' }),
+  getSenders: (options = {}) => {
+    const params = new URLSearchParams();
+    if (options.filter) params.set('filter', options.filter);
+    if (options.sort) params.set('sort', options.sort);
+    if (options.order) params.set('order', options.order);
+    if (options.search) params.set('search', options.search);
+    const query = params.toString() ? `?${params.toString()}` : '';
+    return request(`/senders${query}`);
+  },
+  getSender: (email) => request(`/senders/${encodeURIComponent(email)}`),
+  getSenderEmails: (email, limit = 50) =>
+    request(`/senders/${encodeURIComponent(email)}/emails?limit=${limit}`),
+  getSenderInsights: () => request('/senders/insights'),
+  deleteSenderEmails: (senderEmails, options = {}) => request('/senders/delete', {
+    method: 'POST',
+    body: JSON.stringify({ senderEmails, ...options }),
+  }),
+  blockSenders: (senderEmails) => request('/senders/block', {
+    method: 'POST',
+    body: JSON.stringify({ senderEmails }),
+  }),
 };

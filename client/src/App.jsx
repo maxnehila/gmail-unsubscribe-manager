@@ -10,6 +10,7 @@ import { BulkActionsBar } from './components/BulkActionsBar';
 import { ConfirmationModal } from './components/ConfirmationModal';
 import { SummaryScreen } from './components/SummaryScreen';
 import { CategoriesTab } from './components/CategoriesTab';
+import { SenderAuditTab } from './components/SenderAuditTab';
 import './App.css';
 
 function App() {
@@ -274,6 +275,12 @@ function App() {
           >
             Smart Categories
           </button>
+          <button
+            className={`main-tab ${activeTab === 'senders' ? 'active' : ''}`}
+            onClick={() => setActiveTab('senders')}
+          >
+            Sender Audit
+          </button>
         </div>
 
         {activeTab === 'subscriptions' && (
@@ -305,6 +312,8 @@ function App() {
         )}
 
         {activeTab === 'categories' && <CategoriesTab />}
+
+        {activeTab === 'senders' && <SenderAuditTab />}
 
         {undoAvailable && (
           <div className="undo-toast">

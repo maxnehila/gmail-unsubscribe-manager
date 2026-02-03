@@ -6,6 +6,7 @@ import scanRoutes from './routes/scan.js';
 import subscriptionRoutes from './routes/subscriptions.js';
 import emailRoutes from './routes/emails.js';
 import categoryRoutes from './routes/categories.js';
+import senderRoutes from './routes/senders.js';
 
 dotenv.config({ path: '../.env' });
 
@@ -41,6 +42,7 @@ app.use('/scan', scanRoutes);
 app.use('/subscriptions', subscriptionRoutes);
 app.use('/emails', emailRoutes);
 app.use('/categories', categoryRoutes);
+app.use('/senders', senderRoutes);
 
 // Stats endpoint
 app.get('/stats', (req, res) => {

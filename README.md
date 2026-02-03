@@ -80,6 +80,41 @@ Automatically classify all your emails into smart categories for bulk cleanup:
 - Protected senders (banks, government) require explicit confirmation
 - All deletions go to Trash (not permanent)
 
+### Sender Audit (NEW)
+Analyze ALL senders in your inbox with engagement metrics:
+
+**Metrics per Sender:**
+- **Total Emails**: Count of emails from this sender
+- **Reply Rate**: Percentage of emails you replied to
+- **Read Rate**: Percentage of emails you opened
+- **Engagement Score**: High (>50% reply or >80% read), Medium (>0% reply or >30% read), Low (otherwise)
+- **Storage Used**: Total size of emails from sender
+
+**Expandable Sender Details:**
+- First email date
+- Total replies sent
+- 3 recent email previews
+- Action buttons: Keep All, Delete All, Delete Older Than X, Delete Unread, Block Sender
+
+**Filters:**
+- All Senders
+- Non-Subscription Only (excludes newsletters)
+- Never Replied (0% reply rate)
+- Low Engagement (<10% read and 0% reply)
+- Inactive (no email in 6+ months)
+- High Volume (>50 emails)
+
+**Bulk Actions:**
+- Delete All Emails From Selected Senders
+- Block Selected Senders (adds to Gmail spam filter)
+
+**Insights Panel:**
+- Senders you never replied to (count + total emails)
+- Senders with 0% read rate
+- Inactive senders
+- Low engagement senders
+- High volume senders
+
 ## Tech Stack
 
 - **Frontend**: React (Vite)
@@ -97,6 +132,8 @@ gmail-unsubscribe-manager/
 │   │   ├── components/     # UI components
 │   │   │   ├── CategoriesTab.jsx    # Smart categories view
 │   │   │   ├── CategoryDetail.jsx   # Category email list
+│   │   │   ├── SenderAuditTab.jsx   # Sender audit view
+│   │   │   ├── SenderInsights.jsx   # Sender insights panel
 │   │   │   └── ...
 │   │   ├── hooks/          # React hooks
 │   │   ├── services/       # API client
@@ -106,10 +143,12 @@ gmail-unsubscribe-manager/
 ├── server/                 # Express backend
 │   ├── routes/
 │   │   ├── categories.js   # Smart categories API
+│   │   ├── senders.js      # Sender audit API
 │   │   └── ...
 │   ├── services/
 │   │   ├── smartCategorizer.js    # Category detection engine
 │   │   ├── categoryScanner.js     # Email scanning for categories
+│   │   ├── senderAnalyzer.js      # Sender engagement analysis
 │   │   └── ...
 │   ├── tests/              # Unit tests
 │   └── package.json
@@ -151,6 +190,19 @@ GET    /categories/stats          → Get all category stats
 GET    /categories/:category      → Get emails in category
 POST   /categories/:category/archive → Archive emails
 POST   /categories/:category/delete  → Delete emails (trash)
+```
+
+### Sender Audit
+```
+POST   /senders/scan              → Start sender audit scan
+GET    /senders/scan/progress     → Get scan progress
+POST   /senders/scan/cancel       → Cancel scan
+GET    /senders                   → Get all senders (with filter, sort, search)
+GET    /senders/insights          → Get sender insights summary
+GET    /senders/:email            → Get single sender details
+GET    /senders/:email/emails     → Get emails from sender
+POST   /senders/delete            → Delete emails from senders
+POST   /senders/block             → Block senders (add to spam filter)
 ```
 
 ### Other
