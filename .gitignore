@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Environment files
+.env
+.env.local
+
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# Build outputs
+dist/
+dist-ssr/
+
+# Test coverage
+coverage/
+
+# Editor directories
+.vscode/
+.idea/
+.DS_Store
+*.sw?
+
+# Claude Code local files
+.claude/*.local*

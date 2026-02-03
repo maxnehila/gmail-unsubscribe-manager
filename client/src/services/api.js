@@ -1,0 +1,85 @@
+const API_BASE = 'http://localhost:3001';
+
+async function request(endpoint, options = {}) {
+  const response = await fetch(`${API_BASE}${endpoint}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+    credentials: 'include',
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Request failed' }));
+    throw new Error(error.error || 'Request failed');
+  }
+
+  return response.json();
+}
+
+export const api = {
+  // Auth
+  getAuthUrl: () => request('/auth/google', { method: 'POST' }),
+  getAuthStatus: () => request('/auth/status'),
+  disconnect: () => request('/auth/disconnect', { method: 'POST' }),
+
+  // Scan
+  startScan: (timeRange) => request('/scan/start', {
+    method: 'POST',
+    body: JSON.stringify({ timeRange }),
+  }),
+  getScanProgress: () => request('/scan/progress'),
+  cancelScan: () => request('/scan/cancel', { method: 'POST' }),
+
+  // Subscriptions
+  getSubscriptions: () => request('/subscriptions'),
+  keepSenders: (senderIds) => request('/subscriptions/keep', {
+    method: 'POST',
+    body: JSON.stringify({ senderIds }),
+  }),
+  unsubscribe: (senderIds) => request('/subscriptions/unsubscribe', {
+    method: 'POST',
+    body: JSON.stringify({ senderIds }),
+  }),
+  getUnsubscribeStatus: () => request('/subscriptions/unsubscribe/status'),
+
+  // Emails
+  deleteEmails: (senderIds) => request('/emails/delete', {
+    method: 'POST',
+    body: JSON.stringify({ senderIds }),
+  }),
+  restoreEmails: () => request('/emails/restore', { method: 'POST' }),
+
+  // Stats
+  getStats: () => request('/stats'),
+
+  // Export
+  exportCsv: () => `${API_BASE}/export/csv`,
+
+  // Categories
+  startCategoryScan: (timeRange) => request('/categories/scan', {
+    method: 'POST',
+    body: JSON.stringify({ timeRange }),
+  }),
+  getCategoryScanProgress: () => request('/categories/scan/progress'),
+  cancelCategoryScan: () => request('/categories/scan/cancel', { method: 'POST' }),
+  getCategoryStats: () => request('/categories/stats'),
+  getCategoryEmails: (category, options = {}) => {
+    const params = new URLSearchParams();
+    if (options.sort) params.set('sort', options.sort);
+    if (options.order) params.set('order', options.order);
+    if (options.unreadOnly) params.set('unreadOnly', 'true');
+    if (options.olderThan) params.set('olderThan', options.olderThan);
+    const query = params.toString() ? `?${params.toString()}` : '';
+    return request(`/categories/${category}${query}`);
+  },
+  archiveCategory: (category, options = {}) => request(`/categories/${category}/archive`, {
+    method: 'POST',
+    body: JSON.stringify(options),
+  }),
+  deleteCategory: (category, options = {}) => request(`/categories/${category}/delete`, {
+    method: 'POST',
+    body: JSON.stringify(options),
+  }),
+};
