@@ -30,6 +30,7 @@ export function SubscriptionTable({
   onSelectAll,
   onSelectNone,
   onInvertSelection,
+  onNavigate,
 }) {
   const [sortField, setSortField] = useState('emailCount');
   const [sortDir, setSortDir] = useState('desc');
@@ -293,6 +294,14 @@ export function SubscriptionTable({
                 <td className="sender-cell">
                   <div className="sender-name">{sub.senderName}</div>
                   <div className="sender-email">{sub.senderEmail}</div>
+                  {onNavigate && (
+                    <button
+                      className="cross-nav-link"
+                      onClick={() => onNavigate('senders', { search: sub.senderEmail })}
+                    >
+                      👤 See all emails from sender
+                    </button>
+                  )}
                 </td>
                 <td>
                   <span

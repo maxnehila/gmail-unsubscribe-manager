@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { useGmailAuth } from './hooks/useGmailAuth';
 import { useSubscriptions } from './hooks/useSubscriptions';
 import { Header } from './components/Header';
@@ -11,6 +11,9 @@ import { ConfirmationModal } from './components/ConfirmationModal';
 import { SummaryScreen } from './components/SummaryScreen';
 import { CategoriesTab } from './components/CategoriesTab';
 import { SenderAuditTab } from './components/SenderAuditTab';
+import { InboxZeroTab } from './components/InboxZeroTab';
+import { TabNav } from './components/TabNav';
+import { DashboardTab } from './components/DashboardTab';
 import './App.css';
 
 function App() {
@@ -40,7 +43,17 @@ function App() {
   const [timeRange, setTimeRange] = useState('all');
   const [showConfirmation, setShowConfirmation] = useState(null);
   const [actionResults, setActionResults] = useState(null);
-  const [activeTab, setActiveTab] = useState('subscriptions');
+  // Initialize activeTab from URL hash or default to 'dashboard'
+  const [activeTab, setActiveTab] = useState(() => {
+    const hash = window.location.hash.replace('#', '');
+    return hash || 'dashboard';
+  });
+
+  // Handle navigation with context (for cross-feature links)
+  const handleNavigate = useCallback((tab) => {
+    setActiveTab(tab);
+    window.location.hash = tab;
+  }, []);
 
   const selectedSenders = useMemo(() => {
     return subscriptions.filter((s) => selected.has(s.id));
@@ -262,26 +275,11 @@ function App() {
       <Header email={email} onDisconnect={disconnect} />
       <main className="main-content">
         {/* Main Navigation Tabs */}
-        <div className="main-tabs">
-          <button
-            className={`main-tab ${activeTab === 'subscriptions' ? 'active' : ''}`}
-            onClick={() => setActiveTab('subscriptions')}
-          >
-            Subscriptions
-          </button>
-          <button
-            className={`main-tab ${activeTab === 'categories' ? 'active' : ''}`}
-            onClick={() => setActiveTab('categories')}
-          >
-            Smart Categories
-          </button>
-          <button
-            className={`main-tab ${activeTab === 'senders' ? 'active' : ''}`}
-            onClick={() => setActiveTab('senders')}
-          >
-            Sender Audit
-          </button>
-        </div>
+        <TabNav activeTab={activeTab} onTabChange={handleNavigate} />
+
+        {activeTab === 'dashboard' && (
+          <DashboardTab onNavigate={handleNavigate} />
+        )}
 
         {activeTab === 'subscriptions' && (
           <>
@@ -299,6 +297,7 @@ function App() {
               onSelectAll={selectAll}
               onSelectNone={selectNone}
               onInvertSelection={invertSelection}
+              onNavigate={handleNavigate}
             />
 
             <BulkActionsBar
@@ -311,9 +310,11 @@ function App() {
           </>
         )}
 
-        {activeTab === 'categories' && <CategoriesTab />}
+        {activeTab === 'categories' && <CategoriesTab onNavigate={handleNavigate} />}
 
-        {activeTab === 'senders' && <SenderAuditTab />}
+        {activeTab === 'senders' && <SenderAuditTab onNavigate={handleNavigate} />}
+
+        {activeTab === 'inbox-zero' && <InboxZeroTab onNavigate={handleNavigate} />}
 
         {undoAvailable && (
           <div className="undo-toast">

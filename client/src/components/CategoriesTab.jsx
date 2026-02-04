@@ -10,7 +10,7 @@ function formatBytes(bytes) {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
 }
 
-export function CategoriesTab() {
+export function CategoriesTab({ onNavigate }) {
   const [stats, setStats] = useState(null);
   const [isScanning, setIsScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState(null);
@@ -88,6 +88,7 @@ export function CategoriesTab() {
         category={selectedCategory}
         onBack={() => setSelectedCategory(null)}
         onAction={handleCategoryAction}
+        onNavigate={onNavigate}
       />
     );
   }

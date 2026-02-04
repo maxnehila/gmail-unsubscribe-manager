@@ -37,7 +37,7 @@ function EngagementBadge({ score }) {
   );
 }
 
-function SenderDetailRow({ sender, onAction, actionInProgress }) {
+function SenderDetailRow({ sender, onAction, actionInProgress, onNavigate }) {
   const [olderThanDays, setOlderThanDays] = useState(30);
 
   return (
@@ -60,6 +60,14 @@ function SenderDetailRow({ sender, onAction, actionInProgress }) {
             {sender.isSubscription && (
               <div className="stat-item">
                 <span className="subscription-badge">📬 Subscription</span>
+                {onNavigate && (
+                  <button
+                    className="cross-nav-link"
+                    onClick={() => onNavigate('subscriptions', { search: sender.email })}
+                  >
+                    📬 Unsubscribe
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -133,7 +141,7 @@ function SenderDetailRow({ sender, onAction, actionInProgress }) {
   );
 }
 
-export function SenderAuditTab() {
+export function SenderAuditTab({ onNavigate }) {
   const [senders, setSenders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isScanning, setIsScanning] = useState(false);
@@ -505,6 +513,7 @@ export function SenderAuditTab() {
                       sender={sender}
                       onAction={handleSenderAction}
                       actionInProgress={actionInProgress}
+                      onNavigate={onNavigate}
                     />
                   )}
                 </>

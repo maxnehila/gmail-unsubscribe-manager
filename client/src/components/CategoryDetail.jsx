@@ -14,7 +14,7 @@ function formatDate(dateStr) {
   return new Date(dateStr).toLocaleDateString();
 }
 
-export function CategoryDetail({ category, onBack, onAction }) {
+export function CategoryDetail({ category, onBack, onAction, onNavigate }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState(new Set());
@@ -324,6 +324,14 @@ export function CategoryDetail({ category, onBack, onAction }) {
                 <td className="sender-cell">
                   <div className="sender-name">{email.senderName}</div>
                   <div className="sender-email">{email.senderEmail}</div>
+                  {onNavigate && (
+                    <button
+                      className="cross-nav-link"
+                      onClick={() => onNavigate('senders', { search: email.senderEmail })}
+                    >
+                      👤 View sender profile
+                    </button>
+                  )}
                 </td>
                 <td className="subject-cell">{email.subject || '(no subject)'}</td>
                 <td>{formatDate(email.date)}</td>

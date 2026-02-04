@@ -111,4 +111,34 @@ export const api = {
     method: 'POST',
     body: JSON.stringify({ senderEmails }),
   }),
+
+  // Inbox Zero
+  getInboxStats: () => request('/inbox/stats'),
+  previewCleanup: (criteria, limit = 100) => request('/inbox/preview', {
+    method: 'POST',
+    body: JSON.stringify({ criteria, limit }),
+  }),
+  startCleanup: (messageIds, criteria) => request('/inbox/cleanup', {
+    method: 'POST',
+    body: JSON.stringify({ messageIds, criteria }),
+  }),
+  getCleanupProgress: () => request('/inbox/cleanup/progress'),
+  cancelCleanup: () => request('/inbox/cleanup/cancel', { method: 'POST' }),
+  getCleanupHistory: () => request('/inbox/history'),
+  undoCleanup: (id) => request(`/inbox/undo/${id}`, { method: 'POST' }),
+  getQuickActionPreview: (action) => request(`/inbox/quick-action/${action}`),
+
+  // Dashboard
+  getLifetimeStats: () => request('/dashboard/lifetime-stats'),
+  getSessionStats: () => request('/dashboard/session-stats'),
+  getQuickActions: () => request('/dashboard/quick-actions'),
+  getActivityFeed: (limit = 20) => request(`/dashboard/activity?limit=${limit}`),
+  recordActivity: (activity) => request('/dashboard/activity', {
+    method: 'POST',
+    body: JSON.stringify(activity),
+  }),
+  resetSession: () => request('/dashboard/reset-session', { method: 'POST' }),
+
+  // Export
+  exportFullCsv: () => `${API_BASE}/export/csv`,
 };

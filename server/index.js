@@ -7,6 +7,8 @@ import subscriptionRoutes from './routes/subscriptions.js';
 import emailRoutes from './routes/emails.js';
 import categoryRoutes from './routes/categories.js';
 import senderRoutes from './routes/senders.js';
+import inboxRoutes from './routes/inbox.js';
+import dashboardRoutes from './routes/dashboard.js';
 
 dotenv.config({ path: '../.env' });
 
@@ -43,6 +45,8 @@ app.use('/subscriptions', subscriptionRoutes);
 app.use('/emails', emailRoutes);
 app.use('/categories', categoryRoutes);
 app.use('/senders', senderRoutes);
+app.use('/inbox', inboxRoutes);
+app.use('/dashboard', dashboardRoutes);
 
 // Stats endpoint
 app.get('/stats', (req, res) => {
@@ -58,27 +62,39 @@ app.get('/stats', (req, res) => {
   });
 });
 
-// Export CSV
+// Export CSV - Comprehensive export with all data
 app.get('/export/csv', (req, res) => {
-  const subs = store.subscriptions;
-  const headers = ['Sender Email', 'Sender Name', 'Email Count', 'First Email', 'Last Email', 'Frequency', 'Storage (bytes)', 'Category', 'Unsubscribe Method'];
-  const rows = subs.map(s => [
-    s.senderEmail,
-    s.senderName,
-    s.emailCount,
-    s.firstEmailDate,
-    s.lastEmailDate,
-    s.frequency,
-    s.storageSizeBytes,
-    s.category,
-    s.unsubscribeMethod
-  ]);
+  const { generateExportData, exportDataToCsv } = require('./services/DashboardService.js');
 
-  const csv = [headers.join(','), ...rows.map(r => r.map(v => `"${v}"`).join(','))].join('\n');
+  try {
+    const sections = generateExportData(store);
+    const csv = exportDataToCsv(sections);
 
-  res.setHeader('Content-Type', 'text/csv');
-  res.setHeader('Content-Disposition', 'attachment; filename=subscriptions.csv');
-  res.send(csv);
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', 'attachment; filename=gmail-manager-export.csv');
+    res.send(csv);
+  } catch (error) {
+    // Fallback to simple export if comprehensive export fails
+    const subs = store.subscriptions;
+    const headers = ['Sender Email', 'Sender Name', 'Email Count', 'First Email', 'Last Email', 'Frequency', 'Storage (bytes)', 'Category', 'Unsubscribe Method'];
+    const rows = subs.map(s => [
+      s.senderEmail,
+      s.senderName,
+      s.emailCount,
+      s.firstEmailDate,
+      s.lastEmailDate,
+      s.frequency,
+      s.storageSizeBytes,
+      s.category,
+      s.unsubscribeMethod
+    ]);
+
+    const csv = [headers.join(','), ...rows.map(r => r.map(v => `"${v}"`).join(','))].join('\n');
+
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', 'attachment; filename=subscriptions.csv');
+    res.send(csv);
+  }
 });
 
 app.listen(PORT, () => {
