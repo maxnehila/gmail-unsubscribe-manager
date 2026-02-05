@@ -44,9 +44,25 @@ The app will be available at http://localhost:5173
 
 ## Features
 
+### Dashboard
+The Dashboard is the central hub after connecting to Gmail:
+- **Welcome State**: First-time users see a guided "Start Your First Scan" flow
+- **Lifetime Stats**: Track total unsubscribes, emails deleted, storage reclaimed across all sessions
+- **Session Stats**: Current session progress with actions taken, storage freed
+- **Quick Overview**: At-a-glance summary of last scan results (subscriptions found, categories, senders)
+- **Cleanup History**: Timeline of recent cleanup actions with timestamps
+- **Previous Sessions**: Expandable list of past cleanup sessions with details
+
+### Unified Scanning System (NEW)
+All features now share a single comprehensive scan:
+- **One Scan, All Data**: Single scan collects subscription detection, email categorization, and sender analysis
+- **Persistent Results**: Scan results saved to localStorage and survive browser refresh
+- **Scan Status Indicator**: Header shows "Last scanned: X ago" with one-click rescan options
+- **Time Range Selection**: Scan last 30 days, 6 months, 1 year, or all time
+- **Real-time Progress**: Modal shows scan progress with phase indicators
+
 ### Subscription Manager
 - **Gmail OAuth**: Secure connection to your Gmail account
-- **Inbox Scanner**: Scan emails with time range options (30 days, 6 months, 1 year, all time)
 - **Subscription Detection**: Identifies senders via List-Unsubscribe headers and recurring patterns
 - **Category Classification**: Auto-categorizes as marketing, newsletter, transactional, social, finance, or other
 - **Protected Senders**: Flags important senders (banks, payment processors) with warnings
@@ -120,7 +136,7 @@ Analyze ALL senders in your inbox with engagement metrics:
 - **Frontend**: React (Vite)
 - **Backend**: Node.js (Express)
 - **API**: Gmail API + OAuth 2.0
-- **Storage**: In-memory only (no database)
+- **Storage**: Server memory + localStorage (persistent across sessions)
 - **Testing**: Vitest
 
 ## Project Structure
@@ -130,22 +146,31 @@ gmail-unsubscribe-manager/
 ├── client/                 # React frontend
 │   ├── src/
 │   │   ├── components/     # UI components
+│   │   │   ├── DashboardTab.jsx     # Dashboard with stats and history
 │   │   │   ├── CategoriesTab.jsx    # Smart categories view
 │   │   │   ├── CategoryDetail.jsx   # Category email list
 │   │   │   ├── SenderAuditTab.jsx   # Sender audit view
 │   │   │   ├── SenderInsights.jsx   # Sender insights panel
+│   │   │   ├── ScanProgressModal.jsx # Scan progress modal
 │   │   │   └── ...
+│   │   ├── context/        # React contexts
+│   │   │   └── ScanContext.jsx      # Shared scan state context
 │   │   ├── hooks/          # React hooks
+│   │   │   └── useScanData.js       # Unified scan data hook
 │   │   ├── services/       # API client
+│   │   │   ├── api.js               # Backend API client
+│   │   │   └── persistence.js       # localStorage persistence
 │   │   ├── App.jsx
 │   │   └── App.css
 │   └── package.json
 ├── server/                 # Express backend
 │   ├── routes/
+│   │   ├── fullScan.js     # Unified scan API
 │   │   ├── categories.js   # Smart categories API
 │   │   ├── senders.js      # Sender audit API
 │   │   └── ...
 │   ├── services/
+│   │   ├── unifiedScanner.js      # Single-pass unified scanner
 │   │   ├── smartCategorizer.js    # Category detection engine
 │   │   ├── categoryScanner.js     # Email scanning for categories
 │   │   ├── senderAnalyzer.js      # Sender engagement analysis
@@ -165,7 +190,17 @@ GET    /auth/callback        → OAuth callback
 POST   /auth/disconnect      → Clear tokens
 ```
 
-### Subscription Scanner
+### Unified Scanner (NEW)
+```
+POST   /scan/full/start      → Start unified scan (collects all data)
+GET    /scan/full/progress   → Get scan progress
+POST   /scan/full/cancel     → Cancel scan
+GET    /scan/full/results    → Get all scan results
+GET    /scan/full/status     → Check if scan data exists
+POST   /scan/full/clear      → Clear scan results
+```
+
+### Subscription Scanner (Legacy)
 ```
 POST   /scan/start           → Start inbox scan
 GET    /scan/progress        → Get scan progress
@@ -214,11 +249,15 @@ GET    /export/csv           → Download CSV export
 ## Running Tests
 
 ```bash
-# Run tests
+# Run server tests
 npm run test -w server
+
+# Run client tests
+npm run test -w client
 
 # Run tests with coverage
 npm run test:coverage -w server
+npm run test:coverage -w client
 ```
 
 ## Security Notes

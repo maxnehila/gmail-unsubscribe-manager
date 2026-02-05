@@ -1,10 +1,9 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useGmailAuth } from './hooks/useGmailAuth';
-import { useSubscriptions } from './hooks/useSubscriptions';
+import { ScanProvider, useScan } from './context/ScanContext';
+import { persistence } from './services/persistence';
 import { Header } from './components/Header';
 import { ConnectGmail } from './components/ConnectGmail';
-import { ScanProgress } from './components/ScanProgress';
-import { StatsOverview } from './components/StatsOverview';
 import { SubscriptionTable } from './components/SubscriptionTable';
 import { BulkActionsBar } from './components/BulkActionsBar';
 import { ConfirmationModal } from './components/ConfirmationModal';
@@ -14,46 +13,84 @@ import { SenderAuditTab } from './components/SenderAuditTab';
 import { InboxZeroTab } from './components/InboxZeroTab';
 import { TabNav } from './components/TabNav';
 import { DashboardTab } from './components/DashboardTab';
+import { StatsOverview } from './components/StatsOverview';
+import { api } from './services/api';
 import './App.css';
 
-function App() {
+function AppContent() {
   const { isAuthenticated, email, loading, connect, disconnect } = useGmailAuth();
   const {
-    subscriptions,
-    scanProgress,
-    isScanning,
-    scanError,
-    hasScanned,
-    selected,
-    stats,
-    undoAvailable,
-    startScan,
-    cancelScan,
-    resetScan,
-    toggleSelect,
-    selectAll,
-    selectNone,
-    invertSelection,
-    keepSelected,
-    unsubscribeSelected,
-    deleteSelected,
-    undoDelete,
-  } = useSubscriptions();
+    getSubscriptions,
+    hasScanData,
+    isLoading: scanLoading,
+    recordCleanup,
+    updateSubscriptions
+  } = useScan();
 
-  const [timeRange, setTimeRange] = useState('all');
   const [showConfirmation, setShowConfirmation] = useState(null);
   const [actionResults, setActionResults] = useState(null);
+  const [selected, setSelected] = useState(new Set());
+  const [undoAvailable, setUndoAvailable] = useState(false);
+  const [undoData, setUndoData] = useState(null);
+
   // Initialize activeTab from URL hash or default to 'dashboard'
   const [activeTab, setActiveTab] = useState(() => {
     const hash = window.location.hash.replace('#', '');
     return hash || 'dashboard';
   });
 
-  // Handle navigation with context (for cross-feature links)
+  // Get subscriptions from scan data
+  const subscriptions = getSubscriptions();
+
+  // Handle navigation with context
   const handleNavigate = useCallback((tab) => {
     setActiveTab(tab);
     window.location.hash = tab;
   }, []);
+
+  // Handle browser back/forward
+  useEffect(() => {
+    const handleHashChange = () => {
+      const hash = window.location.hash.replace('#', '');
+      if (hash) {
+        setActiveTab(hash);
+      }
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  // Selection management
+  const toggleSelect = useCallback((id) => {
+    setSelected(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }, []);
+
+  const selectAll = useCallback(() => {
+    setSelected(new Set(subscriptions.map(s => s.id)));
+  }, [subscriptions]);
+
+  const selectNone = useCallback(() => {
+    setSelected(new Set());
+  }, []);
+
+  const invertSelection = useCallback(() => {
+    const allIds = new Set(subscriptions.map(s => s.id));
+    const inverted = new Set();
+    allIds.forEach(id => {
+      if (!selected.has(id)) {
+        inverted.add(id);
+      }
+    });
+    setSelected(inverted);
+  }, [subscriptions, selected]);
 
   const selectedSenders = useMemo(() => {
     return subscriptions.filter((s) => selected.has(s.id));
@@ -66,6 +103,118 @@ function App() {
   const totalSelectedEmails = useMemo(() => {
     return selectedSenders.reduce((sum, s) => sum + s.emailCount, 0);
   }, [selectedSenders]);
+
+  const stats = useMemo(() => {
+    const totalEmails = subscriptions.reduce((sum, s) => sum + s.emailCount, 0);
+    const totalStorage = subscriptions.reduce((sum, s) => sum + s.storageSizeBytes, 0);
+    return {
+      subscriptionCount: subscriptions.length,
+      totalEmails,
+      uniqueSenders: subscriptions.length,
+      storageUsed: totalStorage
+    };
+  }, [subscriptions]);
+
+  // Actions
+  const keepSelected = useCallback(async () => {
+    const senderIds = Array.from(selected);
+    try {
+      await api.keepSenders(senderIds);
+      // Update local state
+      const updated = subscriptions.map(s =>
+        selected.has(s.id) ? { ...s, status: 'keep', isProtected: true } : s
+      );
+      updateSubscriptions(updated);
+      setSelected(new Set());
+    } catch (error) {
+      console.error('Keep failed:', error);
+    }
+  }, [selected, subscriptions, updateSubscriptions]);
+
+  const unsubscribeSelected = useCallback(async () => {
+    const senderIds = Array.from(selected);
+    try {
+      const result = await api.unsubscribe(senderIds);
+      // Update local state
+      const updated = subscriptions.map(s =>
+        selected.has(s.id) ? { ...s, status: 'unsubscribed' } : s
+      );
+      updateSubscriptions(updated);
+
+      // Record cleanup action
+      const successCount = result.results?.filter(r => r.success).length || 0;
+      if (successCount > 0) {
+        recordCleanup({
+          type: 'unsubscribe',
+          description: `Unsubscribed from ${successCount} sender(s)`,
+          unsubscribed: successCount
+        });
+      }
+
+      return result;
+    } catch (error) {
+      console.error('Unsubscribe failed:', error);
+      return null;
+    }
+  }, [selected, subscriptions, updateSubscriptions, recordCleanup]);
+
+  const deleteSelected = useCallback(async () => {
+    const senderIds = Array.from(selected);
+    try {
+      const result = await api.deleteEmails(senderIds);
+
+      // Store undo data
+      setUndoData({
+        senderIds,
+        deletedCount: result.deleted
+      });
+      setUndoAvailable(true);
+
+      // Update local state
+      const updated = subscriptions.map(s =>
+        selected.has(s.id) ? { ...s, status: 'deleted' } : s
+      );
+      updateSubscriptions(updated);
+      setSelected(new Set());
+
+      // Record cleanup action
+      const storageReclaimed = selectedSenders.reduce((sum, s) => sum + s.storageSizeBytes, 0);
+      recordCleanup({
+        type: 'delete',
+        description: `Deleted ${result.deleted} emails from ${senderIds.length} sender(s)`,
+        emailsDeleted: result.deleted,
+        storageReclaimed
+      });
+
+      // Undo expires after 30 seconds
+      setTimeout(() => {
+        setUndoAvailable(false);
+        setUndoData(null);
+      }, 30000);
+
+      return result;
+    } catch (error) {
+      console.error('Delete failed:', error);
+      return null;
+    }
+  }, [selected, subscriptions, selectedSenders, updateSubscriptions, recordCleanup]);
+
+  const undoDelete = useCallback(async () => {
+    if (!undoAvailable || !undoData) return;
+
+    try {
+      await api.restoreEmails();
+      // Update local state
+      const updated = subscriptions.map(s =>
+        undoData.senderIds.includes(s.id) ? { ...s, status: 'none' } : s
+      );
+      updateSubscriptions(updated);
+      setUndoAvailable(false);
+      setUndoData(null);
+    } catch (error) {
+      console.error('Undo failed:', error);
+    }
+  }, [undoAvailable, undoData, subscriptions, updateSubscriptions]);
 
   const handleConfirmAction = async () => {
     const action = showConfirmation;
@@ -103,11 +252,17 @@ function App() {
     }
   };
 
+  // Handle disconnect with session end
+  const handleDisconnect = useCallback(() => {
+    persistence.endSession();
+    disconnect();
+  }, [disconnect]);
+
   // Not authenticated
   if (!isAuthenticated) {
     return (
       <div className="app">
-        <Header email={null} onDisconnect={disconnect} />
+        <Header email={null} onDisconnect={handleDisconnect} />
         <main className="main-content">
           <ConnectGmail onConnect={connect} loading={loading} />
         </main>
@@ -119,7 +274,7 @@ function App() {
   if (actionResults) {
     return (
       <div className="app">
-        <Header email={email} onDisconnect={disconnect} />
+        <Header email={email} onDisconnect={handleDisconnect} />
         <main className="main-content">
           <SummaryScreen results={actionResults} onDismiss={() => setActionResults(null)} />
         </main>
@@ -127,152 +282,24 @@ function App() {
     );
   }
 
-  // Scanning in progress
-  if (isScanning) {
+  // Loading state
+  if (scanLoading) {
     return (
       <div className="app">
-        <Header email={email} onDisconnect={disconnect} />
+        <Header email={email} onDisconnect={handleDisconnect} />
         <main className="main-content">
-          <ScanProgress progress={scanProgress} onCancel={cancelScan} />
-        </main>
-      </div>
-    );
-  }
-
-  // No subscriptions yet - show scan options
-  if (subscriptions.length === 0 && !hasScanned) {
-    return (
-      <div className="app">
-        <Header email={email} onDisconnect={disconnect} />
-        <main className="main-content">
-          <div className="scan-options">
-            <h2>Ready to Scan</h2>
-            <p>Choose a time range to scan:</p>
-            <div className="time-range-options">
-              <label>
-                <input
-                  type="radio"
-                  name="timeRange"
-                  value="30days"
-                  checked={timeRange === '30days'}
-                  onChange={(e) => setTimeRange(e.target.value)}
-                />
-                Last 30 days
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="timeRange"
-                  value="6months"
-                  checked={timeRange === '6months'}
-                  onChange={(e) => setTimeRange(e.target.value)}
-                />
-                Last 6 months
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="timeRange"
-                  value="1year"
-                  checked={timeRange === '1year'}
-                  onChange={(e) => setTimeRange(e.target.value)}
-                />
-                Last year
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="timeRange"
-                  value="all"
-                  checked={timeRange === 'all'}
-                  onChange={(e) => setTimeRange(e.target.value)}
-                />
-                All time
-              </label>
-            </div>
-            <button onClick={() => startScan(timeRange)} className="btn btn-primary btn-large">
-              Start Scan
-            </button>
+          <div className="loading-state">
+            <h3>Loading...</h3>
           </div>
         </main>
       </div>
     );
   }
 
-  // Scan completed but no subscriptions found or error occurred
-  if (subscriptions.length === 0 && hasScanned) {
-    return (
-      <div className="app">
-        <Header email={email} onDisconnect={disconnect} />
-        <main className="main-content">
-          <div className="scan-options">
-            {scanError ? (
-              <>
-                <h2>Scan Error</h2>
-                <p className="error-message">{scanError}</p>
-                <p>You can try scanning a smaller time range or try again later.</p>
-              </>
-            ) : (
-              <>
-                <h2>No Subscriptions Found</h2>
-                <p>No subscription emails were detected. Try a different time range.</p>
-              </>
-            )}
-            <div className="time-range-options">
-              <label>
-                <input
-                  type="radio"
-                  name="timeRange"
-                  value="30days"
-                  checked={timeRange === '30days'}
-                  onChange={(e) => setTimeRange(e.target.value)}
-                />
-                Last 30 days
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="timeRange"
-                  value="6months"
-                  checked={timeRange === '6months'}
-                  onChange={(e) => setTimeRange(e.target.value)}
-                />
-                Last 6 months
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="timeRange"
-                  value="1year"
-                  checked={timeRange === '1year'}
-                  onChange={(e) => setTimeRange(e.target.value)}
-                />
-                Last year
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="timeRange"
-                  value="all"
-                  checked={timeRange === 'all'}
-                  onChange={(e) => setTimeRange(e.target.value)}
-                />
-                All time
-              </label>
-            </div>
-            <button onClick={() => { resetScan(); startScan(timeRange); }} className="btn btn-primary btn-large">
-              Try Again
-            </button>
-          </div>
-        </main>
-      </div>
-    );
-  }
-
-  // Main view with subscriptions
+  // Main view
   return (
     <div className="app">
-      <Header email={email} onDisconnect={disconnect} />
+      <Header email={email} onDisconnect={handleDisconnect} />
       <main className="main-content">
         {/* Main Navigation Tabs */}
         <TabNav activeTab={activeTab} onTabChange={handleNavigate} />
@@ -283,30 +310,42 @@ function App() {
 
         {activeTab === 'subscriptions' && (
           <>
-            <div className="top-actions">
-              <StatsOverview stats={stats} />
-              <button onClick={resetScan} className="btn btn-secondary">
-                New Scan
-              </button>
-            </div>
+            {hasScanData && subscriptions.length > 0 ? (
+              <>
+                <div className="top-actions">
+                  <StatsOverview stats={stats} />
+                </div>
 
-            <SubscriptionTable
-              subscriptions={subscriptions}
-              selected={selected}
-              onToggleSelect={toggleSelect}
-              onSelectAll={selectAll}
-              onSelectNone={selectNone}
-              onInvertSelection={invertSelection}
-              onNavigate={handleNavigate}
-            />
+                <SubscriptionTable
+                  subscriptions={subscriptions}
+                  selected={selected}
+                  onToggleSelect={toggleSelect}
+                  onSelectAll={selectAll}
+                  onSelectNone={selectNone}
+                  onInvertSelection={invertSelection}
+                  onNavigate={handleNavigate}
+                />
 
-            <BulkActionsBar
-              selectedCount={selected.size}
-              totalEmails={totalSelectedEmails}
-              hasProtected={protectedSenders.length > 0}
-              onKeep={keepSelected}
-              onShowConfirmation={setShowConfirmation}
-            />
+                <BulkActionsBar
+                  selectedCount={selected.size}
+                  totalEmails={totalSelectedEmails}
+                  hasProtected={protectedSenders.length > 0}
+                  onKeep={keepSelected}
+                  onShowConfirmation={setShowConfirmation}
+                />
+              </>
+            ) : (
+              <div className="no-data-message">
+                <h3>No Subscription Data</h3>
+                <p>Run a scan from the Dashboard to see your subscriptions.</p>
+                <button
+                  className="btn btn-primary"
+                  onClick={() => handleNavigate('dashboard')}
+                >
+                  Go to Dashboard
+                </button>
+              </div>
+            )}
           </>
         )}
 
@@ -337,6 +376,14 @@ function App() {
         )}
       </main>
     </div>
+  );
+}
+
+function App() {
+  return (
+    <ScanProvider>
+      <AppContent />
+    </ScanProvider>
   );
 }
 

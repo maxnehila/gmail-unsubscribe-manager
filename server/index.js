@@ -3,6 +3,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import authRoutes from './routes/auth.js';
 import scanRoutes from './routes/scan.js';
+import fullScanRoutes from './routes/fullScan.js';
 import subscriptionRoutes from './routes/subscriptions.js';
 import emailRoutes from './routes/emails.js';
 import categoryRoutes from './routes/categories.js';
@@ -35,12 +36,19 @@ export const store = {
     emailsByCategory: {},
     stats: {},
     scanProgress: null
+  },
+  fullScan: {
+    progress: null,
+    results: null,
+    lastScanTime: null,
+    timeRange: null
   }
 };
 
 // Routes
 app.use('/auth', authRoutes);
 app.use('/scan', scanRoutes);
+app.use('/scan/full', fullScanRoutes);
 app.use('/subscriptions', subscriptionRoutes);
 app.use('/emails', emailRoutes);
 app.use('/categories', categoryRoutes);

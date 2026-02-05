@@ -1,6 +1,3 @@
-import { useState, useEffect } from 'react';
-import { api } from '../services/api';
-
 function formatBytes(bytes) {
   if (bytes === 0) return '0 B';
   const k = 1024;
@@ -9,29 +6,7 @@ function formatBytes(bytes) {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
 }
 
-export function SenderInsights({ onFilterClick }) {
-  const [insights, setInsights] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    loadInsights();
-  }, []);
-
-  const loadInsights = async () => {
-    try {
-      const data = await api.getSenderInsights();
-      setInsights(data);
-    } catch (err) {
-      console.error('Failed to load insights:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (loading) {
-    return <div className="sender-insights loading">Loading insights...</div>;
-  }
-
+export function SenderInsights({ insights, onFilterClick }) {
   if (!insights || insights.total.senderCount === 0) {
     return null;
   }
@@ -108,3 +83,5 @@ export function SenderInsights({ onFilterClick }) {
     </div>
   );
 }
+
+export default SenderInsights;

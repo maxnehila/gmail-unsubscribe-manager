@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useMemo } from 'react';
+import { useScan } from '../context/ScanContext';
 import { api } from '../services/api';
 import { SenderInsights } from './SenderInsights';
 
@@ -142,10 +143,8 @@ function SenderDetailRow({ sender, onAction, actionInProgress, onNavigate }) {
 }
 
 export function SenderAuditTab({ onNavigate }) {
-  const [senders, setSenders] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [isScanning, setIsScanning] = useState(false);
-  const [scanProgress, setScanProgress] = useState(null);
+  const { hasScanData, getSenders, recordCleanup } = useScan();
+
   const [filter, setFilter] = useState('all');
   const [sortField, setSortField] = useState('totalEmails');
   const [sortOrder, setSortOrder] = useState('desc');
@@ -154,64 +153,107 @@ export function SenderAuditTab({ onNavigate }) {
   const [expandedSender, setExpandedSender] = useState(null);
   const [showConfirmModal, setShowConfirmModal] = useState(null);
   const [actionInProgress, setActionInProgress] = useState(false);
-  const [timeRange, setTimeRange] = useState('all');
-  const [error, setError] = useState(null);
 
-  const loadSenders = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await api.getSenders({ filter, sort: sortField, order: sortOrder, search });
-      setSenders(data.senders || []);
-    } catch (err) {
-      console.error('Failed to load senders:', err);
-      setError(err.message);
-    } finally {
-      setLoading(false);
+  // Get senders from scan data
+  const allSenders = getSenders();
+
+  // Filter and sort senders
+  const senders = useMemo(() => {
+    let filtered = [...allSenders];
+
+    // Apply filter
+    switch (filter) {
+      case 'nonSubscription':
+        filtered = filtered.filter(s => !s.isSubscription);
+        break;
+      case 'neverReplied':
+        filtered = filtered.filter(s => s.replyRate === 0);
+        break;
+      case 'lowEngagement':
+        filtered = filtered.filter(s => s.isLowEngagement);
+        break;
+      case 'inactive':
+        filtered = filtered.filter(s => s.isInactive);
+        break;
+      case 'highVolume':
+        filtered = filtered.filter(s => s.totalEmails >= 50);
+        break;
+      default:
+        break;
     }
-  }, [filter, sortField, sortOrder, search]);
 
-  useEffect(() => {
-    loadSenders();
-  }, [loadSenders]);
-
-  const startScan = async () => {
-    setIsScanning(true);
-    setError(null);
-    setScanProgress({ status: 'starting', message: 'Initializing...' });
-
-    try {
-      await api.startSenderScan(timeRange);
-
-      const pollProgress = async () => {
-        try {
-          const progress = await api.getSenderScanProgress();
-          setScanProgress(progress);
-
-          if (progress.status === 'complete') {
-            setIsScanning(false);
-            await loadSenders();
-          } else if (progress.status === 'error') {
-            setIsScanning(false);
-            setError(progress.message);
-          } else if (progress.status === 'cancelled') {
-            setIsScanning(false);
-          } else {
-            setTimeout(pollProgress, 1000);
-          }
-        } catch (err) {
-          console.error('Progress poll error:', err);
-          setIsScanning(false);
-          setError('Lost connection to server');
-        }
-      };
-
-      pollProgress();
-    } catch (err) {
-      console.error('Scan start failed:', err);
-      setIsScanning(false);
-      setError(err.message);
+    // Apply search
+    if (search) {
+      const searchLower = search.toLowerCase();
+      filtered = filtered.filter(s =>
+        s.email.toLowerCase().includes(searchLower) ||
+        s.name.toLowerCase().includes(searchLower)
+      );
     }
-  };
+
+    // Apply sort
+    filtered.sort((a, b) => {
+      let aVal = a[sortField];
+      let bVal = b[sortField];
+
+      if (sortField === 'name' || sortField === 'email') {
+        aVal = aVal?.toLowerCase() || '';
+        bVal = bVal?.toLowerCase() || '';
+      }
+
+      if (sortOrder === 'asc') {
+        return aVal < bVal ? -1 : aVal > bVal ? 1 : 0;
+      } else {
+        return aVal > bVal ? -1 : aVal < bVal ? 1 : 0;
+      }
+    });
+
+    return filtered;
+  }, [allSenders, filter, sortField, sortOrder, search]);
+
+  // Compute insights from scan data
+  const insights = useMemo(() => {
+    if (!allSenders.length) return null;
+
+    const neverReplied = allSenders.filter(s => s.replyCount === 0);
+    const neverRead = allSenders.filter(s => s.readRate === 0);
+    const inactive = allSenders.filter(s => s.isInactive);
+    const lowEngagement = allSenders.filter(s => s.isLowEngagement);
+    const highVolume = allSenders.filter(s => s.totalEmails > 50);
+
+    return {
+      neverReplied: {
+        count: neverReplied.length,
+        emailCount: neverReplied.reduce((sum, s) => sum + s.totalEmails, 0),
+        sizeBytes: neverReplied.reduce((sum, s) => sum + s.totalSize, 0)
+      },
+      neverRead: {
+        count: neverRead.length,
+        emailCount: neverRead.reduce((sum, s) => sum + s.totalEmails, 0),
+        sizeBytes: neverRead.reduce((sum, s) => sum + s.totalSize, 0)
+      },
+      inactive: {
+        count: inactive.length,
+        emailCount: inactive.reduce((sum, s) => sum + s.totalEmails, 0),
+        sizeBytes: inactive.reduce((sum, s) => sum + s.totalSize, 0)
+      },
+      lowEngagement: {
+        count: lowEngagement.length,
+        emailCount: lowEngagement.reduce((sum, s) => sum + s.totalEmails, 0),
+        sizeBytes: lowEngagement.reduce((sum, s) => sum + s.totalSize, 0)
+      },
+      highVolume: {
+        count: highVolume.length,
+        emailCount: highVolume.reduce((sum, s) => sum + s.totalEmails, 0),
+        sizeBytes: highVolume.reduce((sum, s) => sum + s.totalSize, 0)
+      },
+      total: {
+        senderCount: allSenders.length,
+        emailCount: allSenders.reduce((sum, s) => sum + s.totalEmails, 0),
+        sizeBytes: allSenders.reduce((sum, s) => sum + s.totalSize, 0)
+      }
+    };
+  }, [allSenders]);
 
   const handleSort = (field) => {
     if (sortField === field) {
@@ -244,7 +286,6 @@ export function SenderAuditTab({ onNavigate }) {
 
   const handleSenderAction = async (action, email, options = {}) => {
     if (action === 'keep') {
-      // Mark as keep - no confirmation needed
       return;
     }
 
@@ -279,20 +320,30 @@ export function SenderAuditTab({ onNavigate }) {
   };
 
   const executeAction = async () => {
-    const { action, emails, options } = showConfirmModal;
+    const { action, emails, totalEmails, totalSize, options } = showConfirmModal;
     setActionInProgress(true);
 
     try {
       if (action === 'block') {
         await api.blockSenders(emails);
+        recordCleanup({
+          type: 'block',
+          description: `Blocked ${emails.length} sender(s)`,
+          sendersBlocked: emails.length
+        });
       } else {
         await api.deleteSenderEmails(emails, options);
+        recordCleanup({
+          type: 'delete',
+          description: `Deleted emails from ${emails.length} sender(s)`,
+          emailsDeleted: totalEmails,
+          storageReclaimed: totalSize
+        });
       }
 
       setShowConfirmModal(null);
       setSelected(new Set());
       setExpandedSender(null);
-      await loadSenders();
     } catch (err) {
       console.error('Action failed:', err);
       alert(`Action failed: ${err.message}`);
@@ -305,56 +356,17 @@ export function SenderAuditTab({ onNavigate }) {
     setFilter(newFilter);
   };
 
-  // Scanning view
-  if (isScanning) {
-    return (
-      <div className="sender-audit scanning">
-        <h3>Analyzing Senders</h3>
-        <p>{scanProgress?.message || 'Starting...'}</p>
-        <div className="progress-bar">
-          <div
-            className="progress-fill"
-            style={{
-              width: scanProgress?.total
-                ? `${(scanProgress.processed / scanProgress.total) * 100}%`
-                : '0%'
-            }}
-          />
-        </div>
-        <div className="progress-stats">
-          <span>{scanProgress?.processed?.toLocaleString() || 0} processed</span>
-          {scanProgress?.total > 0 && (
-            <span>~{scanProgress.total.toLocaleString()} total</span>
-          )}
-        </div>
-        <button
-          onClick={() => api.cancelSenderScan()}
-          className="btn btn-secondary"
-        >
-          Cancel
-        </button>
-      </div>
-    );
-  }
-
-  // Empty state
-  if (!loading && senders.length === 0 && filter === 'all') {
+  // No scan data - show prompt
+  if (!hasScanData || allSenders.length === 0) {
     return (
       <div className="sender-audit empty">
         <h3>Sender Audit</h3>
-        <p>Analyze all senders in your inbox with engagement metrics.</p>
-        {error && <p className="error-message">{error}</p>}
-        <div className="time-range-select">
-          <label>Time range:</label>
-          <select value={timeRange} onChange={(e) => setTimeRange(e.target.value)}>
-            <option value="30days">Last 30 days</option>
-            <option value="6months">Last 6 months</option>
-            <option value="1year">Last year</option>
-            <option value="all">All time</option>
-          </select>
-        </div>
-        <button onClick={startScan} className="btn btn-primary btn-large">
-          Start Sender Audit
+        <p>Run a scan from the Dashboard to analyze your senders.</p>
+        <button
+          onClick={() => onNavigate('dashboard')}
+          className="btn btn-primary"
+        >
+          Go to Dashboard
         </button>
       </div>
     );
@@ -371,7 +383,7 @@ export function SenderAuditTab({ onNavigate }) {
 
   return (
     <div className="sender-audit">
-      <SenderInsights onFilterClick={handleFilterClick} />
+      {insights && <SenderInsights insights={insights} onFilterClick={handleFilterClick} />}
 
       <div className="sender-audit-header">
         <h3>Sender Audit</h3>
@@ -388,9 +400,6 @@ export function SenderAuditTab({ onNavigate }) {
               <option key={opt.value} value={opt.value}>{opt.label}</option>
             ))}
           </select>
-          <button onClick={startScan} className="btn btn-secondary">
-            Rescan
-          </button>
         </div>
       </div>
 
@@ -421,109 +430,105 @@ export function SenderAuditTab({ onNavigate }) {
         )}
       </div>
 
-      {loading ? (
-        <div className="loading">Loading senders...</div>
-      ) : (
-        <div className="table-wrapper">
-          <table className="sender-table">
-            <thead>
-              <tr>
-                <th>
-                  <input
-                    type="checkbox"
-                    checked={selected.size === senders.length && senders.length > 0}
-                    onChange={(e) => (e.target.checked ? selectAll() : selectNone())}
-                  />
-                </th>
-                <th onClick={() => handleSort('name')} className="sortable">
-                  Sender
-                  {sortField === 'name' && (sortOrder === 'asc' ? ' ▲' : ' ▼')}
-                </th>
-                <th onClick={() => handleSort('totalEmails')} className="sortable">
-                  Emails
-                  {sortField === 'totalEmails' && (sortOrder === 'asc' ? ' ▲' : ' ▼')}
-                </th>
-                <th onClick={() => handleSort('lastEmailDate')} className="sortable">
-                  Last Email
-                  {sortField === 'lastEmailDate' && (sortOrder === 'asc' ? ' ▲' : ' ▼')}
-                </th>
-                <th onClick={() => handleSort('replyRate')} className="sortable">
-                  Reply %
-                  {sortField === 'replyRate' && (sortOrder === 'asc' ? ' ▲' : ' ▼')}
-                </th>
-                <th onClick={() => handleSort('readRate')} className="sortable">
-                  Read %
-                  {sortField === 'readRate' && (sortOrder === 'asc' ? ' ▲' : ' ▼')}
-                </th>
-                <th onClick={() => handleSort('totalSize')} className="sortable">
-                  Size
-                  {sortField === 'totalSize' && (sortOrder === 'asc' ? ' ▲' : ' ▼')}
-                </th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {senders.map((sender) => (
-                <>
-                  <tr
-                    key={sender.email}
-                    className={`
-                      ${selected.has(sender.email) ? 'selected' : ''}
-                      ${sender.isInactive ? 'inactive' : ''}
-                      ${sender.isLowEngagement ? 'low-engagement' : ''}
-                    `}
-                  >
-                    <td>
-                      <input
-                        type="checkbox"
-                        checked={selected.has(sender.email)}
-                        onChange={() => toggleSelect(sender.email)}
-                      />
-                    </td>
-                    <td className="sender-cell">
-                      <div className="sender-name">{sender.name}</div>
-                      <div className="sender-email">{sender.email}</div>
-                    </td>
-                    <td>{sender.totalEmails.toLocaleString()}</td>
-                    <td>{formatDate(sender.lastEmailDate)}</td>
-                    <td>
-                      <span className={sender.replyRate === 0 ? 'zero-rate' : ''}>
-                        {formatPercent(sender.replyRate)}
-                      </span>
-                    </td>
-                    <td>
-                      <span className={sender.readRate < 0.1 ? 'low-rate' : ''}>
-                        {formatPercent(sender.readRate)}
-                      </span>
-                    </td>
-                    <td>{formatBytes(sender.totalSize)}</td>
-                    <td>
-                      <button
-                        onClick={() => setExpandedSender(
-                          expandedSender === sender.email ? null : sender.email
-                        )}
-                        className="btn btn-small btn-icon"
-                      >
-                        {expandedSender === sender.email ? '▼' : '▶'}
-                      </button>
-                    </td>
-                  </tr>
-                  {expandedSender === sender.email && (
-                    <SenderDetailRow
-                      sender={sender}
-                      onAction={handleSenderAction}
-                      actionInProgress={actionInProgress}
-                      onNavigate={onNavigate}
+      <div className="table-wrapper">
+        <table className="sender-table">
+          <thead>
+            <tr>
+              <th>
+                <input
+                  type="checkbox"
+                  checked={selected.size === senders.length && senders.length > 0}
+                  onChange={(e) => (e.target.checked ? selectAll() : selectNone())}
+                />
+              </th>
+              <th onClick={() => handleSort('name')} className="sortable">
+                Sender
+                {sortField === 'name' && (sortOrder === 'asc' ? ' ▲' : ' ▼')}
+              </th>
+              <th onClick={() => handleSort('totalEmails')} className="sortable">
+                Emails
+                {sortField === 'totalEmails' && (sortOrder === 'asc' ? ' ▲' : ' ▼')}
+              </th>
+              <th onClick={() => handleSort('lastEmailDate')} className="sortable">
+                Last Email
+                {sortField === 'lastEmailDate' && (sortOrder === 'asc' ? ' ▲' : ' ▼')}
+              </th>
+              <th onClick={() => handleSort('replyRate')} className="sortable">
+                Reply %
+                {sortField === 'replyRate' && (sortOrder === 'asc' ? ' ▲' : ' ▼')}
+              </th>
+              <th onClick={() => handleSort('readRate')} className="sortable">
+                Read %
+                {sortField === 'readRate' && (sortOrder === 'asc' ? ' ▲' : ' ▼')}
+              </th>
+              <th onClick={() => handleSort('totalSize')} className="sortable">
+                Size
+                {sortField === 'totalSize' && (sortOrder === 'asc' ? ' ▲' : ' ▼')}
+              </th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {senders.map((sender) => (
+              <>
+                <tr
+                  key={sender.email}
+                  className={`
+                    ${selected.has(sender.email) ? 'selected' : ''}
+                    ${sender.isInactive ? 'inactive' : ''}
+                    ${sender.isLowEngagement ? 'low-engagement' : ''}
+                  `}
+                >
+                  <td>
+                    <input
+                      type="checkbox"
+                      checked={selected.has(sender.email)}
+                      onChange={() => toggleSelect(sender.email)}
                     />
-                  )}
-                </>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+                  </td>
+                  <td className="sender-cell">
+                    <div className="sender-name">{sender.name}</div>
+                    <div className="sender-email">{sender.email}</div>
+                  </td>
+                  <td>{sender.totalEmails.toLocaleString()}</td>
+                  <td>{formatDate(sender.lastEmailDate)}</td>
+                  <td>
+                    <span className={sender.replyRate === 0 ? 'zero-rate' : ''}>
+                      {formatPercent(sender.replyRate)}
+                    </span>
+                  </td>
+                  <td>
+                    <span className={sender.readRate < 0.1 ? 'low-rate' : ''}>
+                      {formatPercent(sender.readRate)}
+                    </span>
+                  </td>
+                  <td>{formatBytes(sender.totalSize)}</td>
+                  <td>
+                    <button
+                      onClick={() => setExpandedSender(
+                        expandedSender === sender.email ? null : sender.email
+                      )}
+                      className="btn btn-small btn-icon"
+                    >
+                      {expandedSender === sender.email ? '▼' : '▶'}
+                    </button>
+                  </td>
+                </tr>
+                {expandedSender === sender.email && (
+                  <SenderDetailRow
+                    sender={sender}
+                    onAction={handleSenderAction}
+                    actionInProgress={actionInProgress}
+                    onNavigate={onNavigate}
+                  />
+                )}
+              </>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
-      {senders.length === 0 && !loading && filter !== 'all' && (
+      {senders.length === 0 && filter !== 'all' && (
         <div className="no-results">No senders match the selected filter</div>
       )}
 
@@ -572,3 +577,5 @@ export function SenderAuditTab({ onNavigate }) {
     </div>
   );
 }
+
+export default SenderAuditTab;

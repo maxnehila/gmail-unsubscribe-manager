@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { api } from '../services/api';
+import { useState, useMemo } from 'react';
+import { useScan } from '../context/ScanContext';
 import { CategoryDetail } from './CategoryDetail';
 
 function formatBytes(bytes) {
@@ -10,76 +10,54 @@ function formatBytes(bytes) {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
 }
 
+// Category metadata
+const CATEGORY_META = {
+  promotional: { name: 'Promotional', icon: '🏷️', color: '#ef4444' },
+  notifications: { name: 'Notifications', icon: '🔔', color: '#f97316' },
+  social: { name: 'Social', icon: '👥', color: '#8b5cf6' },
+  cold_outreach: { name: 'Cold Outreach', icon: '📨', color: '#ec4899' },
+  reports: { name: 'Reports & Analytics', icon: '📊', color: '#06b6d4' },
+  shipping: { name: 'Shipping & Deliveries', icon: '📦', color: '#14b8a6' },
+  receipts: { name: 'Receipts', icon: '🧾', color: '#22c55e', protected: true, warningMessage: 'Financial records - review carefully' },
+  calendar: { name: 'Calendar', icon: '📅', color: '#3b82f6', protected: true, warningMessage: 'May contain important appointments' },
+  other: { name: 'Other', icon: '📧', color: '#6b7280' }
+};
+
 export function CategoriesTab({ onNavigate }) {
-  const [stats, setStats] = useState(null);
-  const [isScanning, setIsScanning] = useState(false);
-  const [scanProgress, setScanProgress] = useState(null);
+  const { hasScanData, getCategories } = useScan();
+
   const [selectedCategory, setSelectedCategory] = useState(null);
-  const [timeRange, setTimeRange] = useState('all');
-  const [error, setError] = useState(null);
 
-  useEffect(() => {
-    const loadStats = async () => {
-      try {
-        const data = await api.getCategoryStats();
-        setStats(data);
-      } catch (err) {
-        console.error('Failed to load stats:', err);
+  // Get categories from scan data
+  const categoriesData = getCategories();
+
+  // Build stats from scan data
+  const stats = useMemo(() => {
+    if (!categoriesData?.stats) return null;
+
+    const result = {};
+
+    for (const [catKey, catStats] of Object.entries(categoriesData.stats)) {
+      if (catKey === 'total') {
+        result.total = catStats;
+        continue;
       }
-    };
-    loadStats();
-  }, []);
 
-  const loadStats = async () => {
-    try {
-      const data = await api.getCategoryStats();
-      setStats(data);
-    } catch (err) {
-      console.error('Failed to load stats:', err);
-    }
-  };
-
-  const startScan = async () => {
-    setIsScanning(true);
-    setError(null);
-    setScanProgress({ status: 'starting', message: 'Initializing...' });
-
-    try {
-      await api.startCategoryScan(timeRange);
-
-      const pollProgress = async () => {
-        try {
-          const progress = await api.getCategoryScanProgress();
-          setScanProgress(progress);
-
-          if (progress.status === 'complete') {
-            setIsScanning(false);
-            await loadStats();
-          } else if (progress.status === 'error') {
-            setIsScanning(false);
-            setError(progress.message);
-          } else if (progress.status === 'cancelled') {
-            setIsScanning(false);
-          } else {
-            setTimeout(pollProgress, 1000);
-          }
-        } catch (err) {
-          console.error('Progress poll error:', err);
-          setIsScanning(false);
-          setError('Lost connection to server');
-        }
+      const meta = CATEGORY_META[catKey] || CATEGORY_META.other;
+      result[catKey] = {
+        ...meta,
+        count: catStats.count || 0,
+        sizeBytes: catStats.sizeBytes || 0,
+        unreadCount: catStats.unreadCount || 0
       };
-
-      pollProgress();
-    } catch (err) {
-      console.error('Scan start failed:', err);
-      setIsScanning(false);
-      setError(err.message);
     }
-  };
+
+    return result;
+  }, [categoriesData]);
 
   const handleCategoryAction = async () => {
-    await loadStats();
+    // After an action, we might want to refresh data
+    // For now, the scan data is the source of truth
   };
 
   if (selectedCategory) {
@@ -93,56 +71,17 @@ export function CategoriesTab({ onNavigate }) {
     );
   }
 
-  if (isScanning) {
-    return (
-      <div className="categories-scanning">
-        <h3>Scanning Emails by Category</h3>
-        <p>{scanProgress?.message || 'Starting...'}</p>
-        <div className="progress-bar">
-          <div
-            className="progress-fill"
-            style={{
-              width: scanProgress?.total
-                ? `${(scanProgress.processed / scanProgress.total) * 100}%`
-                : '0%'
-            }}
-          />
-        </div>
-        <div className="progress-stats">
-          <span>{scanProgress?.processed?.toLocaleString() || 0} processed</span>
-          {scanProgress?.total > 0 && (
-            <span>~{scanProgress.total.toLocaleString()} total</span>
-          )}
-        </div>
-        <button
-          onClick={() => api.cancelCategoryScan()}
-          className="btn btn-secondary"
-        >
-          Cancel
-        </button>
-      </div>
-    );
-  }
-
-  const hasData = stats && stats.total && stats.total.count > 0;
-
-  if (!hasData) {
+  // No scan data - show prompt to scan
+  if (!hasScanData || !stats || !stats.total || stats.total.count === 0) {
     return (
       <div className="categories-empty">
         <h3>Smart Categories</h3>
-        <p>Scan your emails to automatically categorize them.</p>
-        {error && <p className="error-message">{error}</p>}
-        <div className="time-range-select">
-          <label>Time range:</label>
-          <select value={timeRange} onChange={(e) => setTimeRange(e.target.value)}>
-            <option value="30days">Last 30 days</option>
-            <option value="6months">Last 6 months</option>
-            <option value="1year">Last year</option>
-            <option value="all">All time</option>
-          </select>
-        </div>
-        <button onClick={startScan} className="btn btn-primary btn-large">
-          Start Category Scan
+        <p>Run a scan from the Dashboard to categorize your emails.</p>
+        <button
+          onClick={() => onNavigate('dashboard')}
+          className="btn btn-primary"
+        >
+          Go to Dashboard
         </button>
       </div>
     );
@@ -163,9 +102,6 @@ export function CategoriesTab({ onNavigate }) {
           <span>{formatBytes(stats.total.sizeBytes)}</span>
           <span>{stats.total.unreadCount.toLocaleString()} unread</span>
         </div>
-        <button onClick={startScan} className="btn btn-secondary">
-          Rescan
-        </button>
       </div>
 
       <div className="categories-grid">
@@ -207,3 +143,5 @@ export function CategoriesTab({ onNavigate }) {
     </div>
   );
 }
+
+export default CategoriesTab;

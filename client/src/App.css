@@ -2259,3 +2259,509 @@ body {
 .section-header-with-link .section-description {
   margin-bottom: 0;
 }
+
+/* Scan Status Indicator */
+.scan-status-indicator {
+  display: flex;
+  align-items: center;
+}
+
+.scan-status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  font-size: 0.875rem;
+}
+
+.scan-status.scanning {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.scan-status.has-data {
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.scan-status.no-data {
+  background: #f9fafb;
+  color: #6b7280;
+}
+
+.scan-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #93c5fd;
+  border-top-color: #1d4ed8;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.scan-icon {
+  font-weight: bold;
+}
+
+.scan-text {
+  white-space: nowrap;
+}
+
+.rescan-dropdown-container {
+  position: relative;
+  margin-left: 0.5rem;
+}
+
+.rescan-btn {
+  background: #fff;
+  border: 1px solid #d1d5db;
+}
+
+.rescan-dropdown {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 0.25rem;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  z-index: 100;
+  min-width: 140px;
+}
+
+.rescan-dropdown button {
+  display: block;
+  width: 100%;
+  padding: 0.5rem 1rem;
+  text-align: left;
+  background: none;
+  border: none;
+  font-size: 0.875rem;
+  color: #374151;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.rescan-dropdown button:hover {
+  background: #f3f4f6;
+}
+
+.rescan-dropdown button:first-child {
+  border-radius: 6px 6px 0 0;
+}
+
+.rescan-dropdown button:last-child {
+  border-radius: 0 0 6px 6px;
+}
+
+/* Scan Progress Modal */
+.scan-progress-modal {
+  max-width: 480px;
+  width: 90%;
+}
+
+.scan-progress-modal .modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.5rem;
+}
+
+.scan-progress-modal .modal-header h2 {
+  margin: 0;
+}
+
+.scan-progress-modal .modal-close {
+  background: none;
+  border: none;
+  font-size: 1.5rem;
+  cursor: pointer;
+  color: #9ca3af;
+  padding: 0.25rem;
+  line-height: 1;
+}
+
+.scan-progress-modal .modal-close:hover {
+  color: #374151;
+}
+
+.scan-main-progress {
+  margin-bottom: 1.5rem;
+}
+
+.progress-phase {
+  font-weight: 600;
+  color: #1e293b;
+  margin-bottom: 0.75rem;
+}
+
+.progress-bar-container {
+  background: #e5e7eb;
+  border-radius: 4px;
+  height: 8px;
+  overflow: hidden;
+  margin-bottom: 0.5rem;
+}
+
+.scan-main-progress .progress-bar {
+  height: 100%;
+  background: #1a73e8;
+  transition: width 0.3s;
+}
+
+.scan-main-progress .progress-bar.complete {
+  background: #10b981;
+}
+
+.progress-stats {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.875rem;
+  color: #6b7280;
+  margin-bottom: 0.5rem;
+}
+
+.progress-message {
+  font-size: 0.875rem;
+  color: #6b7280;
+}
+
+.scan-subtasks {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.subtask {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  background: #f9fafb;
+  border-radius: 4px;
+  font-size: 0.875rem;
+}
+
+.subtask-icon {
+  width: 20px;
+  text-align: center;
+  font-weight: bold;
+}
+
+.subtask-label {
+  flex: 1;
+  color: #374151;
+}
+
+.subtask-count {
+  color: #6b7280;
+  font-size: 0.8rem;
+}
+
+.subtask.status-complete {
+  background: #f0fdf4;
+}
+
+.subtask.status-complete .subtask-icon {
+  color: #10b981;
+}
+
+.subtask.status-active {
+  background: #eff6ff;
+}
+
+.subtask.status-active .subtask-icon {
+  color: #1a73e8;
+}
+
+.subtask.status-pending {
+  opacity: 0.6;
+}
+
+.subtask.status-error {
+  background: #fef2f2;
+}
+
+.subtask.status-error .subtask-icon {
+  color: #ef4444;
+}
+
+.scan-error {
+  background: #fef2f2;
+  padding: 1rem;
+  border-radius: 6px;
+  color: #dc2626;
+  margin-top: 1rem;
+}
+
+.scan-progress-modal .modal-footer {
+  display: flex;
+  justify-content: center;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+/* Welcome State Dashboard */
+.dashboard.welcome-state {
+  background: #fff;
+  border-radius: 8px;
+  padding: 2rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.welcome-hero {
+  text-align: center;
+  padding: 2rem 0;
+  margin-bottom: 2rem;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.welcome-hero h2 {
+  margin-bottom: 0.75rem;
+  color: #1e293b;
+}
+
+.welcome-hero p {
+  color: #64748b;
+  max-width: 500px;
+  margin: 0 auto;
+}
+
+.first-scan-section {
+  text-align: center;
+  padding: 1rem 0;
+}
+
+.first-scan-section h3 {
+  margin-bottom: 0.5rem;
+  color: #1e293b;
+}
+
+.first-scan-section > p {
+  color: #64748b;
+  margin-bottom: 1.5rem;
+}
+
+.first-scan-section .time-range-options {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1rem;
+  max-width: 500px;
+  margin: 0 auto 2rem;
+  text-align: left;
+}
+
+.first-scan-section .time-range-options label {
+  display: flex;
+  flex-direction: column;
+  padding: 1rem;
+  background: #f9fafb;
+  border: 2px solid #e5e7eb;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.first-scan-section .time-range-options label:hover {
+  border-color: #1a73e8;
+}
+
+.first-scan-section .time-range-options label.selected {
+  border-color: #1a73e8;
+  background: #eff6ff;
+}
+
+.first-scan-section .time-range-options label input {
+  display: none;
+}
+
+.first-scan-section .time-range-options .option-label {
+  font-weight: 600;
+  color: #1e293b;
+  margin-bottom: 0.25rem;
+}
+
+.first-scan-section .time-range-options .option-desc {
+  font-size: 0.8rem;
+  color: #64748b;
+}
+
+/* Quick Stats Grid on Dashboard */
+.quick-stats .quick-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1rem;
+}
+
+@media (max-width: 768px) {
+  .quick-stats .quick-stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.quick-stat-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 1.25rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.quick-stat-card:hover {
+  background: #fff;
+  border-color: #1a73e8;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.quick-stat-card .stat-number {
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: #1a73e8;
+  margin-bottom: 0.25rem;
+}
+
+.quick-stat-card .stat-label {
+  font-size: 0.8rem;
+  color: #64748b;
+}
+
+/* Scan Summary Section */
+.scan-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.scan-info h3 {
+  margin-bottom: 0.25rem;
+}
+
+.scan-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  font-size: 0.875rem;
+  color: #64748b;
+}
+
+/* Previous Sessions */
+.sessions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.session-card {
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.session-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  background: #f9fafb;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.session-header:hover {
+  background: #f3f4f6;
+}
+
+.session-date {
+  font-weight: 500;
+  color: #1e293b;
+}
+
+.session-summary, .session-stats {
+  display: flex;
+  gap: 1rem;
+  font-size: 0.8rem;
+  color: #6b7280;
+}
+
+.expand-icon {
+  color: #9ca3af;
+  font-size: 0.75rem;
+}
+
+.session-details {
+  padding: 0.75rem 1rem;
+  border-top: 1px solid #e5e7eb;
+  background: #fff;
+}
+
+.session-activities {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.session-activities li {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid #f3f4f6;
+}
+
+.session-activities li:last-child {
+  border-bottom: none;
+}
+
+.session-activities .activity-type {
+  font-weight: 500;
+  color: #1e293b;
+  text-transform: capitalize;
+}
+
+.session-activities .activity-desc {
+  color: #6b7280;
+}
+
+.no-activities {
+  text-align: center;
+  color: #9ca3af;
+  padding: 0.5rem;
+}
+
+/* No Data Message */
+.no-data-message {
+  text-align: center;
+  padding: 3rem 2rem;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.no-data-message h3 {
+  margin-bottom: 0.5rem;
+  color: #1e293b;
+}
+
+.no-data-message p {
+  color: #64748b;
+  margin-bottom: 1.5rem;
+}
+
+/* Loading state */
+.loading-state {
+  text-align: center;
+  padding: 3rem;
+  background: #fff;
+  border-radius: 8px;
+}

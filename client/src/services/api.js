@@ -24,13 +24,24 @@ export const api = {
   getAuthStatus: () => request('/auth/status'),
   disconnect: () => request('/auth/disconnect', { method: 'POST' }),
 
-  // Scan
+  // Scan (legacy - individual subscription scan)
   startScan: (timeRange) => request('/scan/start', {
     method: 'POST',
     body: JSON.stringify({ timeRange }),
   }),
   getScanProgress: () => request('/scan/progress'),
   cancelScan: () => request('/scan/cancel', { method: 'POST' }),
+
+  // Unified Full Scan
+  startFullScan: (timeRange) => request('/scan/full/start', {
+    method: 'POST',
+    body: JSON.stringify({ timeRange }),
+  }),
+  getFullScanProgress: () => request('/scan/full/progress'),
+  cancelFullScan: () => request('/scan/full/cancel', { method: 'POST' }),
+  getFullScanResults: () => request('/scan/full/results'),
+  getFullScanStatus: () => request('/scan/full/status'),
+  clearFullScan: () => request('/scan/full/clear', { method: 'POST' }),
 
   // Subscriptions
   getSubscriptions: () => request('/subscriptions'),

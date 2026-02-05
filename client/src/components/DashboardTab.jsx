@@ -1,5 +1,7 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { api } from '../services/api';
+import { useState, useEffect, useRef, useMemo } from 'react';
+import { useScan } from '../context/ScanContext';
+import { persistence } from '../services/persistence';
+import { ScanProgressModal } from './ScanProgressModal';
 
 function formatBytes(bytes) {
   if (bytes === 0) return '0 B';
@@ -29,7 +31,9 @@ function formatDuration(ms) {
 }
 
 function formatTimeAgo(timestamp) {
-  const seconds = Math.floor((Date.now() - timestamp) / 1000);
+  if (!timestamp) return 'Never';
+  const date = new Date(timestamp);
+  const seconds = Math.floor((Date.now() - date) / 1000);
 
   if (seconds < 60) return 'Just now';
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
@@ -37,80 +41,202 @@ function formatTimeAgo(timestamp) {
   return `${Math.floor(seconds / 86400)}d ago`;
 }
 
+function formatDate(timestamp) {
+  if (!timestamp) return '';
+  return new Date(timestamp).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit'
+  });
+}
+
 export function DashboardTab({ onNavigate }) {
-  const [lifetimeStats, setLifetimeStats] = useState(null);
-  const [sessionStats, setSessionStats] = useState(null);
-  const [quickActions, setQuickActions] = useState([]);
-  const [activities, setActivities] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const {
+    isScanning,
+    hasScanData,
+    startScan,
+    getTimeSinceLastScan,
+    getScanMeta
+  } = useScan();
+
+  const [showScanModal, setShowScanModal] = useState(false);
+  const [timeRange, setTimeRange] = useState('all');
+  const [expandedSession, setExpandedSession] = useState(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+
   const refreshIntervalRef = useRef(null);
+  const prevIsScanningRef = useRef(false);
 
-  const loadData = useCallback(async () => {
-    try {
-      const [lifetime, session, quick, activity] = await Promise.all([
-        api.getLifetimeStats(),
-        api.getSessionStats(),
-        api.getQuickActions(),
-        api.getActivityFeed()
-      ]);
+  // Load persisted data using useMemo to avoid recalculating on every render
+  const persistedData = useMemo(() => {
+    const stats = persistence.loadLifetimeStats();
+    const sessions = persistence.loadPreviousSessions();
+    const session = persistence.loadCurrentSession();
+    const history = persistence.loadCleanupHistory();
+    return { stats, sessions, session, history };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshKey]);
 
-      setLifetimeStats(lifetime);
-      setSessionStats(session);
-      setQuickActions(quick.quickActions || []);
-      setActivities(activity.activities || []);
-      setError(null);
-    } catch (err) {
-      console.error('Failed to load dashboard data:', err);
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const { stats: lifetimeStats, sessions: previousSessions, session: currentSession, history: cleanupHistory } = persistedData;
+
+  // Calculate session duration in effect to avoid impure function warning during render
+  const [sessionDuration, setSessionDuration] = useState(0);
 
   useEffect(() => {
-    loadData();
+    if (currentSession) {
+      setSessionDuration(Date.now() - new Date(currentSession.startTime).getTime());
+    } else {
+      setSessionDuration(0);
+    }
+  }, [currentSession, refreshKey]);
 
-    // Refresh every 30 seconds
-    refreshIntervalRef.current = setInterval(loadData, 30000);
+  // Periodic refresh using key update
+  useEffect(() => {
+    refreshIntervalRef.current = setInterval(() => {
+      setRefreshKey(k => k + 1);
+    }, 10000);
 
     return () => {
       if (refreshIntervalRef.current) {
         clearInterval(refreshIntervalRef.current);
       }
     };
-  }, [loadData]);
+  }, []);
 
-  const handleQuickAction = (action) => {
-    if (action.targetTab) {
-      onNavigate(action.targetTab, {
-        filter: action.targetFilter,
-        action: action.targetAction
-      });
-    }
+  // Track scanning state changes to show modal
+  if (isScanning && !prevIsScanningRef.current && !showScanModal) {
+    setShowScanModal(true);
+  }
+  prevIsScanningRef.current = isScanning;
+
+  // Suppress unused variable warning for refresh key
+  void refreshKey;
+
+  const handleStartScan = async () => {
+    setShowScanModal(true);
+    await startScan(timeRange);
   };
 
-  const handleUndo = async (activity) => {
-    if (!activity.undoId || !activity.canUndo) return;
-
-    try {
-      await api.undoCleanup(activity.undoId);
-      loadData(); // Refresh data
-    } catch (err) {
-      console.error('Undo failed:', err);
-    }
+  const handleScanModalClose = () => {
+    setShowScanModal(false);
+    setRefreshKey(k => k + 1); // Trigger refresh after scan
   };
 
-  if (loading) {
+  const scanMeta = getScanMeta();
+
+  // Welcome state - no scan data exists
+  if (!hasScanData && !isScanning) {
     return (
-      <div className="dashboard loading">
-        <h3>Loading dashboard...</h3>
+      <div className="dashboard welcome-state">
+        <div className="welcome-hero">
+          <h2>Welcome to Gmail Unsubscribe Manager</h2>
+          <p>Take control of your inbox by managing subscriptions, analyzing senders, and cleaning up clutter.</p>
+        </div>
+
+        <div className="first-scan-section">
+          <h3>Start Your First Scan</h3>
+          <p>Choose a time range to analyze your emails:</p>
+
+          <div className="time-range-options">
+            <label className={timeRange === '30days' ? 'selected' : ''}>
+              <input
+                type="radio"
+                name="timeRange"
+                value="30days"
+                checked={timeRange === '30days'}
+                onChange={(e) => setTimeRange(e.target.value)}
+              />
+              <span className="option-label">Last 30 days</span>
+              <span className="option-desc">Quick scan</span>
+            </label>
+            <label className={timeRange === '6months' ? 'selected' : ''}>
+              <input
+                type="radio"
+                name="timeRange"
+                value="6months"
+                checked={timeRange === '6months'}
+                onChange={(e) => setTimeRange(e.target.value)}
+              />
+              <span className="option-label">Last 6 months</span>
+              <span className="option-desc">Recommended</span>
+            </label>
+            <label className={timeRange === '1year' ? 'selected' : ''}>
+              <input
+                type="radio"
+                name="timeRange"
+                value="1year"
+                checked={timeRange === '1year'}
+                onChange={(e) => setTimeRange(e.target.value)}
+              />
+              <span className="option-label">Last year</span>
+              <span className="option-desc">Comprehensive</span>
+            </label>
+            <label className={timeRange === 'all' ? 'selected' : ''}>
+              <input
+                type="radio"
+                name="timeRange"
+                value="all"
+                checked={timeRange === 'all'}
+                onChange={(e) => setTimeRange(e.target.value)}
+              />
+              <span className="option-label">All time</span>
+              <span className="option-desc">Full analysis</span>
+            </label>
+          </div>
+
+          <button onClick={handleStartScan} className="btn btn-primary btn-large">
+            Start Scan
+          </button>
+        </div>
+
+        {/* Show previous sessions if any */}
+        {previousSessions.length > 0 && (
+          <section className="dashboard-section previous-sessions">
+            <h3>Previous Sessions</h3>
+            <div className="sessions-list">
+              {previousSessions.slice(0, 5).map((session) => (
+                <div key={session.id} className="session-card">
+                  <div className="session-date">{formatDate(session.startTime)}</div>
+                  <div className="session-stats">
+                    <span>{formatNumber(session.actionsCount)} actions</span>
+                    <span>{formatNumber(session.emailsDeleted)} emails deleted</span>
+                    <span>{formatBytes(session.storageReclaimed)} reclaimed</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {showScanModal && <ScanProgressModal onClose={handleScanModalClose} />}
       </div>
     );
   }
 
+  // Main dashboard with scan data
   return (
     <div className="dashboard">
+      {/* Scan Summary */}
+      <section className="dashboard-section scan-summary">
+        <div className="scan-info">
+          <h3>Scan Results</h3>
+          <div className="scan-meta">
+            <span className="scan-time">Last scanned: {getTimeSinceLastScan() || 'Never'}</span>
+            {scanMeta && (
+              <>
+                <span className="scan-emails">{formatNumber(scanMeta.totalEmailsScanned)} emails analyzed</span>
+                <span className="scan-duration">Took {formatDuration(scanMeta.scanDuration)}</span>
+              </>
+            )}
+          </div>
+        </div>
+        <button onClick={handleStartScan} className="btn btn-secondary">
+          New Scan
+        </button>
+      </section>
+
       {/* Lifetime Stats Section */}
       <section className="dashboard-section lifetime-stats">
         <h3>Lifetime Stats</h3>
@@ -118,89 +244,102 @@ export function DashboardTab({ onNavigate }) {
           <div className="stat-card lifetime">
             <div className="stat-icon">📧</div>
             <div className="stat-content">
-              <div className="stat-value">{formatNumber(lifetimeStats?.totalSendersUnsubscribed)}</div>
+              <div className="stat-value">{formatNumber(lifetimeStats?.totalUnsubscribed)}</div>
               <div className="stat-label">Senders Unsubscribed</div>
             </div>
           </div>
           <div className="stat-card lifetime">
             <div className="stat-icon">🗑️</div>
             <div className="stat-content">
-              <div className="stat-value">{formatNumber(lifetimeStats?.totalEmailsDeleted)}</div>
+              <div className="stat-value">{formatNumber(lifetimeStats?.totalDeleted)}</div>
               <div className="stat-label">Emails Deleted</div>
             </div>
           </div>
           <div className="stat-card lifetime">
             <div className="stat-icon">💾</div>
             <div className="stat-content">
-              <div className="stat-value">{formatBytes(lifetimeStats?.totalStorageReclaimed || 0)}</div>
+              <div className="stat-value">{formatBytes(lifetimeStats?.totalReclaimed || 0)}</div>
               <div className="stat-label">Storage Reclaimed</div>
             </div>
           </div>
           <div className="stat-card lifetime highlight">
-            <div className="stat-icon">📉</div>
+            <div className="stat-icon">📊</div>
             <div className="stat-content">
-              <div className="stat-value">~{formatNumber(lifetimeStats?.estimatedMonthlyReduction)}</div>
-              <div className="stat-label">Emails/Month Reduced</div>
+              <div className="stat-value">{formatNumber(lifetimeStats?.totalScans)}</div>
+              <div className="stat-label">Total Scans</div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Session Stats Section */}
-      <section className="dashboard-section session-stats">
-        <h3>This Session</h3>
-        <div className="session-stats-bar">
-          <div className="session-stat">
-            <span className="session-value">{formatNumber(sessionStats?.actionsCount)}</span>
-            <span className="session-label">actions taken</span>
-          </div>
-          <div className="session-stat">
-            <span className="session-value">{formatNumber(sessionStats?.emailsCleaned)}</span>
-            <span className="session-label">emails cleaned</span>
-          </div>
-          <div className="session-stat">
-            <span className="session-value">{formatBytes(sessionStats?.storageReclaimed || 0)}</span>
-            <span className="session-label">storage reclaimed</span>
-          </div>
-          <div className="session-stat">
-            <span className="session-value">{formatDuration(sessionStats?.sessionDuration || 0)}</span>
-            <span className="session-label">session time</span>
-          </div>
-        </div>
-      </section>
-
-      {/* Quick Actions Section */}
-      {quickActions.length > 0 && (
-        <section className="dashboard-section quick-actions">
-          <h3>Quick Actions</h3>
-          <div className="quick-actions-cards">
-            {quickActions.map((action) => (
-              <button
-                key={action.id}
-                className="quick-action-card dashboard"
-                onClick={() => handleQuickAction(action)}
-                style={{ borderLeftColor: action.color }}
-              >
-                <div className="action-count" style={{ color: action.color }}>
-                  {formatNumber(action.count)}
-                </div>
-                <div className="action-label">{action.label}</div>
-              </button>
-            ))}
+      {/* Current Session Stats */}
+      {currentSession && (
+        <section className="dashboard-section session-stats">
+          <h3>This Session</h3>
+          <div className="session-stats-bar">
+            <div className="session-stat">
+              <span className="session-value">{formatNumber(currentSession.actionsCount)}</span>
+              <span className="session-label">actions taken</span>
+            </div>
+            <div className="session-stat">
+              <span className="session-value">{formatNumber(currentSession.emailsDeleted)}</span>
+              <span className="session-label">emails cleaned</span>
+            </div>
+            <div className="session-stat">
+              <span className="session-value">{formatBytes(currentSession.storageReclaimed || 0)}</span>
+              <span className="session-label">storage reclaimed</span>
+            </div>
+            <div className="session-stat">
+              <span className="session-value">{formatDuration(sessionDuration)}</span>
+              <span className="session-label">session time</span>
+            </div>
           </div>
         </section>
       )}
 
-      {/* Activity Feed Section */}
-      <section className="dashboard-section activity-feed">
-        <h3>Recent Activity</h3>
-        {activities.length === 0 ? (
-          <div className="empty-activity">
-            <p>No recent activity. Start by scanning your inbox!</p>
+      {/* Quick Stats from Scan */}
+      {scanMeta?.stats && (
+        <section className="dashboard-section quick-stats">
+          <h3>Quick Overview</h3>
+          <div className="quick-stats-grid">
+            <button
+              className="quick-stat-card"
+              onClick={() => onNavigate('subscriptions')}
+            >
+              <div className="stat-number">{formatNumber(scanMeta.stats.subscriptionCount)}</div>
+              <div className="stat-label">Subscriptions</div>
+            </button>
+            <button
+              className="quick-stat-card"
+              onClick={() => onNavigate('categories')}
+            >
+              <div className="stat-number">{formatNumber(scanMeta.stats.categoryCount)}</div>
+              <div className="stat-label">Categories</div>
+            </button>
+            <button
+              className="quick-stat-card"
+              onClick={() => onNavigate('senders')}
+            >
+              <div className="stat-number">{formatNumber(scanMeta.stats.senderCount)}</div>
+              <div className="stat-label">Senders</div>
+            </button>
+            <button
+              className="quick-stat-card"
+              onClick={() => onNavigate('inbox-zero')}
+            >
+              <div className="stat-number">{formatNumber(scanMeta.stats.totalEmails)}</div>
+              <div className="stat-label">Emails Scanned</div>
+            </button>
           </div>
-        ) : (
+        </section>
+      )}
+
+      {/* Recent Activity / Cleanup History */}
+      {cleanupHistory.length > 0 && (
+        <section className="dashboard-section activity-feed">
+          <h3>Recent Activity</h3>
           <div className="activity-list">
-            {activities.map((activity) => (
+            {cleanupHistory.slice(0, 10).map((activity) => (
               <div key={activity.id} className="activity-item">
                 <div className="activity-icon">
                   {activity.type === 'unsubscribe' && '📧'}
@@ -213,27 +352,63 @@ export function DashboardTab({ onNavigate }) {
                   <div className="activity-description">{activity.description}</div>
                   <div className="activity-meta">
                     <span className="activity-time">{formatTimeAgo(activity.timestamp)}</span>
-                    {activity.emailsAffected > 0 && (
-                      <span className="activity-stat">{activity.emailsAffected} emails</span>
+                    {activity.emailsDeleted > 0 && (
+                      <span className="activity-stat">{activity.emailsDeleted} emails</span>
                     )}
                     {activity.storageReclaimed > 0 && (
                       <span className="activity-stat">{formatBytes(activity.storageReclaimed)}</span>
                     )}
                   </div>
                 </div>
-                {activity.canUndo && (
-                  <button
-                    className="btn btn-small btn-undo"
-                    onClick={() => handleUndo(activity)}
-                  >
-                    Undo ({Math.ceil(activity.undoTimeRemaining / 1000)}s)
-                  </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Previous Sessions */}
+      {previousSessions.length > 0 && (
+        <section className="dashboard-section previous-sessions">
+          <h3>Previous Sessions</h3>
+          <div className="sessions-list">
+            {previousSessions.map((session) => (
+              <div
+                key={session.id}
+                className={`session-card ${expandedSession === session.id ? 'expanded' : ''}`}
+              >
+                <div
+                  className="session-header"
+                  onClick={() => setExpandedSession(expandedSession === session.id ? null : session.id)}
+                >
+                  <div className="session-date">{formatDate(session.startTime)}</div>
+                  <div className="session-summary">
+                    <span>{formatNumber(session.actionsCount)} actions</span>
+                    <span>{formatNumber(session.emailsDeleted)} emails</span>
+                    <span>{formatBytes(session.storageReclaimed)}</span>
+                  </div>
+                  <span className="expand-icon">{expandedSession === session.id ? '▼' : '▶'}</span>
+                </div>
+                {expandedSession === session.id && session.activities && (
+                  <div className="session-details">
+                    {session.activities.length === 0 ? (
+                      <p className="no-activities">No detailed activity recorded</p>
+                    ) : (
+                      <ul className="session-activities">
+                        {session.activities.map((activity, idx) => (
+                          <li key={idx}>
+                            <span className="activity-type">{activity.type}</span>
+                            <span className="activity-desc">{activity.description}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
                 )}
               </div>
             ))}
           </div>
-        )}
-      </section>
+        </section>
+      )}
 
       {/* Cross-Feature Links */}
       <section className="dashboard-section cross-links">
@@ -274,12 +449,9 @@ export function DashboardTab({ onNavigate }) {
         </div>
       </section>
 
-      {error && (
-        <div className="dashboard-error">
-          <p>{error}</p>
-          <button onClick={loadData} className="btn btn-secondary">Retry</button>
-        </div>
-      )}
+      {showScanModal && <ScanProgressModal onClose={handleScanModalClose} />}
     </div>
   );
 }
+
+export default DashboardTab;
