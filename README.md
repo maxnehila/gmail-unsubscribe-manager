@@ -44,14 +44,40 @@ The app will be available at http://localhost:5173
 
 ## Features
 
-### Dashboard
-The Dashboard is the central hub after connecting to Gmail:
-- **Welcome State**: First-time users see a guided "Start Your First Scan" flow
-- **Lifetime Stats**: Track total unsubscribes, emails deleted, storage reclaimed across all sessions
-- **Session Stats**: Current session progress with actions taken, storage freed
-- **Quick Overview**: At-a-glance summary of last scan results (subscriptions found, categories, senders)
-- **Cleanup History**: Timeline of recent cleanup actions with timestamps
-- **Previous Sessions**: Expandable list of past cleanup sessions with details
+### Single-Page Dashboard (NEW)
+The new unified dashboard replaces tab navigation with a three-column layout:
+
+**Left Sidebar:**
+- Stats Overview (default view)
+- Subscriptions
+- Categories
+- Senders
+- Inbox Cleanup
+- Clickable cards with count badges
+- Collapsible on smaller screens
+
+**Main Working Area:**
+- Summary stats at top (total emails, storage used, emails deleted, subscriptions removed)
+- Smart recommendation card with cycling suggestions
+- Breadcrumb navigation showing current location
+- Unified data table for all views with persistent selection
+
+**Right Activity Panel:**
+- Slides out when clicking history icon
+- Chronological list of cleanup actions
+- Timestamp, action type, count, and Undo button
+- Can be pinned open or auto-closes on outside click
+
+**Floating Action Button:**
+- Appears when items are selected
+- Expands to reveal action buttons (Keep, Delete, Unsubscribe, Delete & Unsubscribe)
+- Selection persists across section changes
+
+**Responsive Design:**
+- 16px/24px spacing grid
+- Sidebar collapses to icons on mobile
+- Activity panel becomes full-screen overlay
+- Clean minimal design with subtle shadows
 
 ### Unified Scanning System (NEW)
 All features now share a single comprehensive scan:
@@ -146,12 +172,23 @@ gmail-unsubscribe-manager/
 ├── client/                 # React frontend
 │   ├── src/
 │   │   ├── components/     # UI components
-│   │   │   ├── DashboardTab.jsx     # Dashboard with stats and history
-│   │   │   ├── CategoriesTab.jsx    # Smart categories view
-│   │   │   ├── CategoryDetail.jsx   # Category email list
-│   │   │   ├── SenderAuditTab.jsx   # Sender audit view
-│   │   │   ├── SenderInsights.jsx   # Sender insights panel
-│   │   │   ├── ScanProgressModal.jsx # Scan progress modal
+│   │   │   ├── dashboard/           # New unified dashboard
+│   │   │   │   ├── Dashboard.jsx        # Main dashboard layout
+│   │   │   │   ├── Sidebar.jsx          # Left navigation sidebar
+│   │   │   │   ├── SummaryStats.jsx     # Top stats cards
+│   │   │   │   ├── RecommendationCard.jsx # Smart suggestions
+│   │   │   │   ├── Breadcrumbs.jsx      # Navigation breadcrumbs
+│   │   │   │   ├── FloatingActionButton.jsx # FAB cluster
+│   │   │   │   ├── ActivityPanel.jsx    # Right slide-out panel
+│   │   │   │   ├── DataTable.jsx        # Unified data table
+│   │   │   │   ├── OverviewSection.jsx  # Stats overview content
+│   │   │   │   ├── SubscriptionsSection.jsx
+│   │   │   │   ├── SendersSection.jsx
+│   │   │   │   ├── CategoriesSection.jsx
+│   │   │   │   ├── InboxCleanupSection.jsx
+│   │   │   │   └── Dashboard.css        # Dashboard styles
+│   │   │   ├── ScanProgressModal.jsx    # Scan progress modal
+│   │   │   ├── ConfirmationModal.jsx    # Action confirmation
 │   │   │   └── ...
 │   │   ├── context/        # React contexts
 │   │   │   └── ScanContext.jsx      # Shared scan state context
